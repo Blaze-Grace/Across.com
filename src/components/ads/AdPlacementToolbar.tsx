@@ -23,6 +23,7 @@ const SlotWireframeIcon: React.FC<{ slotId: AdSlotId; active: boolean }> = ({ sl
       {/* Highlighted Ad Zone */}
       {slotId === 'above_navbar' && <rect x="6" y="3" width="52" height="4.5" rx="1.5" fill={accent} />}
       {slotId === 'top_strip' && <rect x="8" y="13" width="48" height="4" rx="1.5" fill={accent} />}
+      {slotId === 'hero_banner' && <rect x="10" y="15.5" width="44" height="4.5" rx="1.5" fill={accent} />}
       {slotId === 'after_hero' && <rect x="12" y="18" width="40" height="5" rx="1.5" fill={accent} />}
       {slotId === 'mid_page' && <rect x="12" y="23" width="40" height="5" rx="1.5" fill={accent} />}
       {slotId === 'before_pricing' && <rect x="12" y="29" width="40" height="5" rx="1.5" fill={accent} />}

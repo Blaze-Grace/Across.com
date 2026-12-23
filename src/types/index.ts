@@ -78,6 +78,7 @@ export interface AnalyticsData {
 export type AdSlotId =
   | 'above_navbar'
   | 'top_strip'
+  | 'hero_banner'
   | 'after_hero'
   | 'mid_page'
   | 'before_pricing'

@@ -32,6 +32,12 @@ export const AD_SLOTS: AdSlotMeta[] = [
     scopeHint: 'all',
   },
   {
+    id: 'hero_banner',
+    label: 'Inside Hero',
+    description: 'Featured banner directly below the main Hero headline',
+    scopeHint: 'landing',
+  },
+  {
     id: 'after_hero',
     label: 'After Hero',
     description: 'Between the Hero section and the About / Tools directory',

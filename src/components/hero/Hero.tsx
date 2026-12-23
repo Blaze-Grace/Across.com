@@ -1,6 +1,7 @@
 import React from 'react';
 import { FloatingCardArc } from './FloatingCardArc';
 import { Ticker } from './Ticker';
+import { AdSlotZone } from '../ads/AdSlotZone';
 
 export const Hero: React.FC = () => {
   return (
@@ -70,6 +71,8 @@ export const Hero: React.FC = () => {
           Transform How You<br />
           <span className="hero-gradient-text">Run Your Operations</span>
         </h1>
+
+        <AdSlotZone slotId="hero_banner" pageType="landing" />
 
         {/* Subtitle */}
         <p className="hero-subtitle hero-stagger-3" style={{
