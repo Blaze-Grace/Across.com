@@ -44,6 +44,11 @@ export const TOOL_GRADIENTS: Record<string, ToolGradientStyle> = {
     bg: 'linear-gradient(135deg, #4F46E5 0%, #6366F1 100%)',
     shadow: 'rgba(99, 102, 241, 0.35)',
     accent: '#4F46E5'
+  },
+  'invoco': {
+    bg: 'linear-gradient(135deg, #2563EB 0%, #7C3AED 100%)',
+    shadow: 'rgba(79, 70, 229, 0.35)',
+    accent: '#4F46E5'
   }
 };
 

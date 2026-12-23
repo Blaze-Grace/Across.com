@@ -7,6 +7,60 @@ const SAAS_DEMAND_KEY = 'saas_requests';
 const ANALYTICS_KEY = 'analytics';
 const VIP_CODES_KEY = 'vip_codes';
 const RATE_LIMIT_KEY = 'vip_rate_limits';
+const ADS_KEY = 'ads';
+
+const ALLOWED_AD_DOMAINS = ['across.app', 'www.across.app', 'invocco.netlify.app', 'invoco.netlify.app'];
+const ALLOWED_AD_MIMES: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/webp': 'webp',
+};
+const MAX_AD_IMAGE_BYTES = 2 * 1024 * 1024;
+
+interface HouseAdRecord {
+  id: string;
+  title: string;
+  image_url: string;
+  mobile_image_url?: string;
+  alt_text: string;
+  target_url: string;
+  target_scope: string;
+  slot_id: string;
+  width_preset: 'compact' | 'standard' | 'wide';
+  alignment: 'left' | 'center' | 'right';
+  device_visibility?: 'all' | 'desktop' | 'mobile';
+  offset_x?: number;
+  offset_y?: number;
+  custom_width?: number | null;
+  custom_height?: number | null;
+  is_active: boolean;
+  display_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+function validateAdTargetUrl(rawUrl: string): { valid: boolean; normalized?: string; error?: string } {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return { valid: false, error: 'Destination URL is required.' };
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return { valid: true, normalized: trimmed };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return { valid: false, error: 'Only http/https or internal "/" routes are allowed.' };
+    }
+    const host = parsed.hostname.toLowerCase();
+    const ok = ALLOWED_AD_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
+    if (!ok) {
+      return { valid: false, error: `External domain "${host}" is not allowlisted for ACROSS house ads.` };
+    }
+    return { valid: true, normalized: parsed.toString() };
+  } catch {
+    return { valid: false, error: 'Invalid destination URL.' };
+  }
+}
 
 const VIP_TTL_MS = 2 * 60 * 1000; // 2 minutes
 const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
@@ -560,6 +614,178 @@ export default async (req: Request, context: Context) => {
 
       await store.setJSON(ANALYTICS_KEY, analytics);
       return Response.json({ success: true, analytics });
+    }
+
+    // 7. First-Party House Ads & Visual Placement API
+    if (path === '/api/ads' && method === 'GET') {
+      const ads = await readArray<HouseAdRecord>(store, ADS_KEY);
+      const activeAds = ads
+        .filter((a) => a.is_active === true && Boolean(a.slot_id))
+        .sort((a, b) => (a.display_order || 0) - (b.display_order || 0) || new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+      return Response.json(activeAds, {
+        headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' },
+      });
+    }
+
+    if (path.startsWith('/api/ads/media/') && method === 'GET') {
+      const filename = decodeURIComponent(path.slice('/api/ads/media/'.length));
+      if (!filename || filename.includes('/') || filename.includes('..')) {
+        return Response.json({ error: 'Invalid media name' }, { status: 400 });
+      }
+      const entry = await store.getWithMetadata(`ad_media_${filename}`, { type: 'arrayBuffer' });
+      if (!entry || !entry.data) {
+        return Response.json({ error: 'Media not found' }, { status: 404 });
+      }
+      const contentType = (entry.metadata?.contentType as string) || 'image/png';
+      return new Response(entry.data as ArrayBuffer, {
+        headers: {
+          'Content-Type': contentType,
+          'Cache-Control': 'public, max-age=31536000, immutable',
+        },
+      });
+    }
+
+    if (path === '/api/admin/ads' && method === 'GET') {
+      if (req.headers.get('x-admin-passcode') !== passcodeEnv) {
+        return Response.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+      const ads = await readArray<HouseAdRecord>(store, ADS_KEY);
+      return Response.json(ads, { headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    if (path === '/api/admin/ads/upload' && method === 'POST') {
+      if (req.headers.get('x-admin-passcode') !== passcodeEnv) {
+        return Response.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+      const { mimeType, dataBase64 } = (await req.json()) as { mimeType?: string; dataBase64?: string };
+      const ext = ALLOWED_AD_MIMES[String(mimeType || '').toLowerCase()];
+      if (!ext) {
+        return Response.json({ error: 'Only PNG, JPG, and WebP images are allowed.' }, { status: 400 });
+      }
+      const cleanBase64 = String(dataBase64 || '').replace(/^data:[^;]+;base64,/, '');
+      if (!cleanBase64) {
+        return Response.json({ error: 'Empty image payload.' }, { status: 400 });
+      }
+      const binaryStr = atob(cleanBase64);
+      if (binaryStr.length > MAX_AD_IMAGE_BYTES) {
+        return Response.json({ error: 'Image size exceeds the 2 MB maximum limit.' }, { status: 400 });
+      }
+      const bytes = new Uint8Array(binaryStr.length);
+      for (let i = 0; i < binaryStr.length; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+      const filename = `${crypto.randomUUID()}.${ext}`;
+      await store.set(`ad_media_${filename}`, bytes.buffer, {
+        metadata: { contentType: mimeType || 'image/png' },
+      });
+      return Response.json({ success: true, image_url: `/api/ads/media/${filename}`, filename });
+    }
+
+    if (path === '/api/admin/ads' && method === 'POST') {
+      if (req.headers.get('x-admin-passcode') !== passcodeEnv) {
+        return Response.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+      const body = (await req.json()) as Partial<HouseAdRecord>;
+      const urlCheck = validateAdTargetUrl(body.target_url || '');
+      if (!urlCheck.valid || !urlCheck.normalized) {
+        return Response.json({ error: urlCheck.error }, { status: 400 });
+      }
+      if (!body.title || !body.image_url) {
+        return Response.json({ error: 'Ad title and uploaded image are required.' }, { status: 400 });
+      }
+      const now = new Date().toISOString();
+      const ad: HouseAdRecord = {
+        id: crypto.randomUUID(),
+        title: String(body.title).trim(),
+        image_url: String(body.image_url).trim(),
+        mobile_image_url: body.mobile_image_url ? String(body.mobile_image_url).trim() : '',
+        alt_text: String(body.alt_text || body.title).trim(),
+        target_url: urlCheck.normalized,
+        target_scope: String(body.target_scope || 'landing'),
+        slot_id: String(body.slot_id || ''),
+        width_preset: body.width_preset && ['compact', 'standard', 'wide'].includes(body.width_preset) ? body.width_preset : 'standard',
+        alignment: body.alignment && ['left', 'center', 'right'].includes(body.alignment) ? body.alignment : 'center',
+        device_visibility: body.device_visibility && ['all', 'desktop', 'mobile'].includes(body.device_visibility) ? body.device_visibility : 'all',
+        offset_x: Number.isFinite(Number(body.offset_x)) ? Number(body.offset_x) : 0,
+        offset_y: Number.isFinite(Number(body.offset_y)) ? Number(body.offset_y) : 0,
+        custom_width: body.custom_width ? Math.max(120, Math.min(1400, Number(body.custom_width))) : null,
+        custom_height: body.custom_height ? Math.max(60, Math.min(900, Number(body.custom_height))) : null,
+        is_active: Boolean(body.is_active),
+        display_order: Number.isFinite(Number(body.display_order)) ? Number(body.display_order) : 0,
+        created_at: now,
+        updated_at: now,
+      };
+      const ads = await readArray<HouseAdRecord>(store, ADS_KEY);
+      ads.unshift(ad);
+      await store.setJSON(ADS_KEY, ads);
+      return Response.json({ success: true, ad });
+    }
+
+    if (path.startsWith('/api/admin/ads/')) {
+      if (req.headers.get('x-admin-passcode') !== passcodeEnv) {
+        return Response.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+      const id = decodeURIComponent(path.slice('/api/admin/ads/'.length));
+      const ads = await readArray<HouseAdRecord>(store, ADS_KEY);
+
+      if (method === 'PATCH') {
+        const ad = ads.find((a) => a.id === id);
+        if (!ad) return Response.json({ error: 'Ad not found' }, { status: 404 });
+        const body = (await req.json()) as Partial<HouseAdRecord>;
+        if (body.target_url !== undefined) {
+          const urlCheck = validateAdTargetUrl(body.target_url);
+          if (!urlCheck.valid || !urlCheck.normalized) return Response.json({ error: urlCheck.error }, { status: 400 });
+          ad.target_url = urlCheck.normalized;
+        }
+        if (body.title !== undefined) ad.title = String(body.title).trim();
+        if (body.image_url !== undefined) ad.image_url = String(body.image_url).trim();
+        if (body.mobile_image_url !== undefined) ad.mobile_image_url = String(body.mobile_image_url).trim();
+        if (body.alt_text !== undefined) ad.alt_text = String(body.alt_text).trim();
+        if (body.target_scope !== undefined) ad.target_scope = String(body.target_scope);
+        if (body.slot_id !== undefined) ad.slot_id = String(body.slot_id);
+        if (body.width_preset !== undefined && ['compact', 'standard', 'wide'].includes(body.width_preset)) {
+          ad.width_preset = body.width_preset;
+        }
+        if (body.alignment !== undefined && ['left', 'center', 'right'].includes(body.alignment)) {
+          ad.alignment = body.alignment;
+        }
+        if (body.device_visibility !== undefined && ['all', 'desktop', 'mobile'].includes(body.device_visibility)) {
+          ad.device_visibility = body.device_visibility;
+        }
+        if (body.offset_x !== undefined && Number.isFinite(Number(body.offset_x))) {
+          ad.offset_x = Number(body.offset_x);
+        }
+        if (body.offset_y !== undefined && Number.isFinite(Number(body.offset_y))) {
+          ad.offset_y = Number(body.offset_y);
+        }
+        if (body.custom_width !== undefined) {
+          ad.custom_width = body.custom_width === null || body.custom_width === 0 ? null : Math.max(120, Math.min(1400, Number(body.custom_width)));
+        }
+        if (body.custom_height !== undefined) {
+          ad.custom_height = body.custom_height === null || body.custom_height === 0 ? null : Math.max(60, Math.min(900, Number(body.custom_height)));
+        }
+        if (body.is_active !== undefined) ad.is_active = Boolean(body.is_active);
+        if (body.display_order !== undefined && Number.isFinite(Number(body.display_order))) {
+          ad.display_order = Number(body.display_order);
+        }
+        ad.updated_at = new Date().toISOString();
+        await store.setJSON(ADS_KEY, ads);
+        return Response.json({ success: true, ad });
+      }
+
+      if (method === 'DELETE') {
+        const idx = ads.findIndex((a) => a.id === id);
+        if (idx === -1) return Response.json({ error: 'Ad not found' }, { status: 404 });
+        const [removed] = ads.splice(idx, 1);
+        await store.setJSON(ADS_KEY, ads);
+        for (const urlField of [removed.image_url, removed.mobile_image_url]) {
+          if (urlField && urlField.startsWith('/api/ads/media/')) {
+            const filename = urlField.slice('/api/ads/media/'.length);
+            if (filename) await store.delete(`ad_media_${filename}`);
+          }
+        }
+        return Response.json({ success: true });
+      }
     }
 
     return Response.json({ error: 'Not found' }, { status: 404 });

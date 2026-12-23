@@ -45,7 +45,11 @@ export const ComparisonMatrix: React.FC = () => {
               >
                 <td style={{ padding: '16px 20px', fontWeight: 700, color: 'var(--ink)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span>{tool.icon}</span>
+                    {tool.logoUrl ? (
+                      <img src={tool.logoUrl} alt="" style={{ width: '20px', height: '20px', borderRadius: '5px', objectFit: 'cover' }} />
+                    ) : (
+                      <span>{tool.icon}</span>
+                    )}
                     <a href={`?tool=${tool.slug}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none', color: 'inherit' }}>
                       {tool.name}
                     </a>
@@ -89,21 +93,42 @@ export const ComparisonMatrix: React.FC = () => {
                   {isINR ? tool.pricingFutureINR : tool.pricingFutureUSD} /mo
                 </td>
                 <td style={{ padding: '16px 20px', textAlign: 'right' }}>
-                  <button
-                    onClick={() => openWaitlist(tool.slug)}
-                    style={{
-                      padding: '6px 12px',
-                      fontSize: '11px',
-                      fontWeight: 800,
-                      borderRadius: '9999px',
-                      border: '1px solid #FCD34D',
-                      background: '#FFFBEB',
-                      color: '#D97706',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    Coming Soon ⏳
-                  </button>
+                  {tool.status === 'Available' && tool.liveUrl ? (
+                    <a
+                      href={tool.liveUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        padding: '6px 12px',
+                        fontSize: '11px',
+                        fontWeight: 800,
+                        borderRadius: '9999px',
+                        border: '1px solid #BAE6FD',
+                        background: '#E0F2FE',
+                        color: '#0369A1',
+                        textDecoration: 'none',
+                        display: 'inline-block'
+                      }}
+                    >
+                      Visit App ↗
+                    </a>
+                  ) : (
+                    <button
+                      onClick={() => openWaitlist(tool.slug)}
+                      style={{
+                        padding: '6px 12px',
+                        fontSize: '11px',
+                        fontWeight: 800,
+                        borderRadius: '9999px',
+                        border: '1px solid #FCD34D',
+                        background: '#FFFBEB',
+                        color: '#D97706',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Coming Soon ⏳
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -146,14 +171,18 @@ export const ComparisonMatrix: React.FC = () => {
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '18px' }}>{tool.icon}</span>
+                  {tool.logoUrl ? (
+                    <img src={tool.logoUrl} alt="" style={{ width: '22px', height: '22px', borderRadius: '6px', objectFit: 'cover' }} />
+                  ) : (
+                    <span style={{ fontSize: '18px' }}>{tool.icon}</span>
+                  )}
                   <a
                     href={`?tool=${tool.slug}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={(e) => {
                       trackEvent('tool_click', tool.slug);
-                      if (isMobileViewer()) {
+                      if (tool.status !== 'Available' && isMobileViewer()) {
                         e.preventDefault();
                         showDesktopOnlyAlert(tool.slug);
                       }
@@ -164,14 +193,14 @@ export const ComparisonMatrix: React.FC = () => {
                   </a>
                 </div>
                 <span style={{
-                  background: '#ECFDF5',
-                  color: '#047857',
+                  background: tool.status === 'Available' ? '#E0F2FE' : '#ECFDF5',
+                  color: tool.status === 'Available' ? '#0369A1' : '#047857',
                   padding: '2px 8px',
                   borderRadius: '9999px',
                   fontSize: '10.5px',
                   fontWeight: 800
                 }}>
-                  100% Free
+                  {tool.status === 'Available' ? '● Available Now' : '100% Free'}
                 </span>
               </div>
 
@@ -210,21 +239,42 @@ export const ComparisonMatrix: React.FC = () => {
                   <div style={{ fontSize: '10px', color: '#94A3B8' }}>Future: {isINR ? tool.pricingFutureINR : tool.pricingFutureUSD}/mo</div>
                 </div>
 
-                <button
-                  onClick={() => openWaitlist(tool.slug)}
-                  style={{
-                    padding: '6px 14px',
-                    fontSize: '11px',
-                    fontWeight: 800,
-                    borderRadius: '9999px',
-                    border: '1px solid #FCD34D',
-                    background: '#FFFBEB',
-                    color: '#D97706',
-                    cursor: 'pointer'
-                  }}
-                >
-                  Coming Soon ⏳
-                </button>
+                {tool.status === 'Available' && tool.liveUrl ? (
+                  <a
+                    href={tool.liveUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      padding: '6px 14px',
+                      fontSize: '11px',
+                      fontWeight: 800,
+                      borderRadius: '9999px',
+                      border: '1px solid #BAE6FD',
+                      background: '#E0F2FE',
+                      color: '#0369A1',
+                      textDecoration: 'none',
+                      display: 'inline-block'
+                    }}
+                  >
+                    Visit App ↗
+                  </a>
+                ) : (
+                  <button
+                    onClick={() => openWaitlist(tool.slug)}
+                    style={{
+                      padding: '6px 14px',
+                      fontSize: '11px',
+                      fontWeight: 800,
+                      borderRadius: '9999px',
+                      border: '1px solid #FCD34D',
+                      background: '#FFFBEB',
+                      color: '#D97706',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Coming Soon ⏳
+                  </button>
+                )}
               </div>
             </div>
           ))}

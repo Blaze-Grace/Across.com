@@ -79,6 +79,7 @@ export const Footer: React.FC = () => {
                 Finance & Ops
               </h4>
               <ul style={{ listStyle: 'none', display: 'grid', gap: '9px', fontSize: '13px', padding: 0 }}>
+                <li><a href="?tool=invoco" className="footer-link">InvoCo (Live)</a></li>
                 <li><a href="?tool=commit-track" className="footer-link">Across CommitTrack</a></li>
                 <li><a href="?tool=invoice-verify" className="footer-link">Across InvoiceVerify</a></li>
                 <li><a href="?tool=order-hub" className="footer-link">Across OrderHub</a></li>

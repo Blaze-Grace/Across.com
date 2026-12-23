@@ -5,6 +5,7 @@ import { CatalogSection } from '../components/catalog/CatalogSection';
 import { BenefitsSection } from '../components/benefits/BenefitsSection';
 import { PricingSection } from '../components/pricing/PricingSection';
 import { useScrollReveal } from '../hooks/useScrollReveal';
+import { AdSlotZone } from '../components/ads/AdSlotZone';
 
 export const LandingPage: React.FC = () => {
   useScrollReveal('landing');
@@ -12,9 +13,12 @@ export const LandingPage: React.FC = () => {
   return (
     <main>
       <Hero />
+      <AdSlotZone slotId="after_hero" pageType="landing" />
       <AboutBento />
       <CatalogSection />
+      <AdSlotZone slotId="mid_page" pageType="landing" lazy />
       <BenefitsSection />
+      <AdSlotZone slotId="before_pricing" pageType="landing" lazy />
       <PricingSection />
     </main>
   );

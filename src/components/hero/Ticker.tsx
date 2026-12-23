@@ -15,7 +15,11 @@ export const Ticker: React.FC = () => {
             className="ticker-item"
             title={`View ${t.name}`}
           >
-            <span style={{ fontSize: '15px' }}>{t.icon}</span>
+            {t.logoUrl ? (
+              <img src={t.logoUrl} alt="" style={{ width: '16px', height: '16px', borderRadius: '4px', objectFit: 'cover' }} />
+            ) : (
+              <span style={{ fontSize: '15px' }}>{t.icon}</span>
+            )}
             <span>{t.shortName}</span>
           </a>
         ))}

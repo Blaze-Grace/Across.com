@@ -15,7 +15,7 @@ const PORT = process.env.PORT || 3001;
 const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || 'across2026';
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '4mb' }));
 
 const DATA_DIR = path.join(__dirname, 'data');
 if (!fs.existsSync(DATA_DIR)) {
@@ -26,6 +26,46 @@ const WAITLIST_FILE = path.join(DATA_DIR, 'waitlist.json');
 const ANALYTICS_FILE = path.join(DATA_DIR, 'analytics.json');
 const SAAS_DEMAND_FILE = path.join(DATA_DIR, 'saas_requests.json');
 const VIP_CODES_FILE = path.join(DATA_DIR, 'vip_codes.json');
+const ADS_FILE = path.join(DATA_DIR, 'ads.json');
+const ADS_MEDIA_DIR = path.join(DATA_DIR, 'ads-media');
+
+if (!fs.existsSync(ADS_MEDIA_DIR)) {
+  fs.mkdirSync(ADS_MEDIA_DIR, { recursive: true });
+}
+if (!fs.existsSync(ADS_FILE)) {
+  fs.writeFileSync(ADS_FILE, JSON.stringify([], null, 2));
+}
+
+const ALLOWED_AD_DOMAINS = ['across.app', 'www.across.app', 'invocco.netlify.app', 'invoco.netlify.app'];
+const ALLOWED_AD_MIMES = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/webp': 'webp',
+};
+const MAX_AD_IMAGE_BYTES = 2 * 1024 * 1024;
+
+function validateAdTargetUrl(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return { valid: false, error: 'Destination URL is required.' };
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return { valid: true, normalized: trimmed };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return { valid: false, error: 'Only http/https or internal "/" routes are allowed.' };
+    }
+    const host = parsed.hostname.toLowerCase();
+    const ok = ALLOWED_AD_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
+    if (!ok) {
+      return { valid: false, error: `External domain "${host}" is not allowlisted for ACROSS house ads.` };
+    }
+    return { valid: true, normalized: parsed.toString() };
+  } catch {
+    return { valid: false, error: 'Invalid destination URL.' };
+  }
+}
 
 const VALID_TOOLS = {
   'converse-qa': 'Across ConverseQA',
@@ -588,6 +628,196 @@ app.post('/api/admin/clear-demo', (req, res) => {
     res.json({ success: true, message: 'All demo data has been purged successfully.' });
   } catch (err) {
     res.status(500).json({ error: 'Failed to purge data' });
+  }
+});
+
+// ========================================================
+// FIRST-PARTY HOUSE ADS & VISUAL PLACEMENT API
+// ========================================================
+app.get('/api/ads', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  try {
+    const ads = JSON.parse(fs.readFileSync(ADS_FILE, 'utf-8'));
+    const activeAds = ads
+      .filter((a) => a.is_active === true && Boolean(a.slot_id))
+      .sort((a, b) => (a.display_order || 0) - (b.display_order || 0) || new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    res.json(activeAds);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load active ads' });
+  }
+});
+
+app.get('/api/ads/media/:filename', (req, res) => {
+  const safeName = path.basename(req.params.filename || '');
+  const filePath = path.join(ADS_MEDIA_DIR, safeName);
+  if (!safeName || !fs.existsSync(filePath)) {
+    return res.status(404).json({ error: 'Media not found' });
+  }
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  res.sendFile(filePath);
+});
+
+app.get('/api/admin/ads', (req, res) => {
+  if (req.headers['x-admin-passcode'] !== ADMIN_PASSCODE) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const ads = JSON.parse(fs.readFileSync(ADS_FILE, 'utf-8'));
+    res.json(ads);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to read ads' });
+  }
+});
+
+app.post('/api/admin/ads/upload', (req, res) => {
+  if (req.headers['x-admin-passcode'] !== ADMIN_PASSCODE) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  try {
+    const { mimeType, dataBase64 } = req.body || {};
+    const ext = ALLOWED_AD_MIMES[String(mimeType || '').toLowerCase()];
+    if (!ext) {
+      return res.status(400).json({ error: 'Only PNG, JPG, and WebP images are allowed.' });
+    }
+    const cleanBase64 = String(dataBase64 || '').replace(/^data:[^;]+;base64,/, '');
+    if (!cleanBase64) {
+      return res.status(400).json({ error: 'Empty image payload.' });
+    }
+    const buffer = Buffer.from(cleanBase64, 'base64');
+    if (buffer.length > MAX_AD_IMAGE_BYTES) {
+      return res.status(400).json({ error: 'Image size exceeds the 2 MB maximum limit.' });
+    }
+    const filename = `${crypto.randomUUID()}.${ext}`;
+    fs.writeFileSync(path.join(ADS_MEDIA_DIR, filename), buffer);
+    res.json({ success: true, image_url: `/api/ads/media/${filename}`, filename });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to upload ad image' });
+  }
+});
+
+app.post('/api/admin/ads', (req, res) => {
+  if (req.headers['x-admin-passcode'] !== ADMIN_PASSCODE) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  try {
+    const body = req.body || {};
+    const urlCheck = validateAdTargetUrl(body.target_url);
+    if (!urlCheck.valid) {
+      return res.status(400).json({ error: urlCheck.error });
+    }
+    if (!body.title || !body.image_url) {
+      return res.status(400).json({ error: 'Ad title and uploaded image are required.' });
+    }
+    const now = new Date().toISOString();
+    const ad = {
+      id: crypto.randomUUID(),
+      title: String(body.title).trim(),
+      image_url: String(body.image_url).trim(),
+      mobile_image_url: body.mobile_image_url ? String(body.mobile_image_url).trim() : '',
+      alt_text: String(body.alt_text || body.title).trim(),
+      target_url: urlCheck.normalized,
+      target_scope: String(body.target_scope || 'landing'),
+      slot_id: String(body.slot_id || ''),
+      width_preset: ['compact', 'standard', 'wide'].includes(body.width_preset) ? body.width_preset : 'standard',
+      alignment: ['left', 'center', 'right'].includes(body.alignment) ? body.alignment : 'center',
+      device_visibility: ['all', 'desktop', 'mobile'].includes(body.device_visibility) ? body.device_visibility : 'all',
+      offset_x: Number.isFinite(Number(body.offset_x)) ? Number(body.offset_x) : 0,
+      offset_y: Number.isFinite(Number(body.offset_y)) ? Number(body.offset_y) : 0,
+      custom_width: body.custom_width ? Math.max(120, Math.min(1400, Number(body.custom_width))) : null,
+      custom_height: body.custom_height ? Math.max(60, Math.min(900, Number(body.custom_height))) : null,
+      is_active: Boolean(body.is_active),
+      display_order: Number.isFinite(Number(body.display_order)) ? Number(body.display_order) : 0,
+      created_at: now,
+      updated_at: now,
+    };
+    const ads = JSON.parse(fs.readFileSync(ADS_FILE, 'utf-8'));
+    ads.unshift(ad);
+    fs.writeFileSync(ADS_FILE, JSON.stringify(ads, null, 2));
+    res.json({ success: true, ad });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to create ad' });
+  }
+});
+
+app.patch('/api/admin/ads/:id', (req, res) => {
+  if (req.headers['x-admin-passcode'] !== ADMIN_PASSCODE) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  try {
+    const ads = JSON.parse(fs.readFileSync(ADS_FILE, 'utf-8'));
+    const ad = ads.find((a) => a.id === req.params.id);
+    if (!ad) return res.status(404).json({ error: 'Ad not found' });
+
+    const body = req.body || {};
+    if (body.target_url !== undefined) {
+      const urlCheck = validateAdTargetUrl(body.target_url);
+      if (!urlCheck.valid) return res.status(400).json({ error: urlCheck.error });
+      ad.target_url = urlCheck.normalized;
+    }
+    if (body.title !== undefined) ad.title = String(body.title).trim();
+    if (body.image_url !== undefined) ad.image_url = String(body.image_url).trim();
+    if (body.mobile_image_url !== undefined) ad.mobile_image_url = String(body.mobile_image_url).trim();
+    if (body.alt_text !== undefined) ad.alt_text = String(body.alt_text).trim();
+    if (body.target_scope !== undefined) ad.target_scope = String(body.target_scope);
+    if (body.slot_id !== undefined) ad.slot_id = String(body.slot_id);
+    if (body.width_preset !== undefined && ['compact', 'standard', 'wide'].includes(body.width_preset)) {
+      ad.width_preset = body.width_preset;
+    }
+    if (body.alignment !== undefined && ['left', 'center', 'right'].includes(body.alignment)) {
+      ad.alignment = body.alignment;
+    }
+    if (body.device_visibility !== undefined && ['all', 'desktop', 'mobile'].includes(body.device_visibility)) {
+      ad.device_visibility = body.device_visibility;
+    }
+    if (body.offset_x !== undefined && Number.isFinite(Number(body.offset_x))) {
+      ad.offset_x = Number(body.offset_x);
+    }
+    if (body.offset_y !== undefined && Number.isFinite(Number(body.offset_y))) {
+      ad.offset_y = Number(body.offset_y);
+    }
+    if (body.custom_width !== undefined) {
+      ad.custom_width = body.custom_width === null || body.custom_width === 0 ? null : Math.max(120, Math.min(1400, Number(body.custom_width)));
+    }
+    if (body.custom_height !== undefined) {
+      ad.custom_height = body.custom_height === null || body.custom_height === 0 ? null : Math.max(60, Math.min(900, Number(body.custom_height)));
+    }
+    if (body.is_active !== undefined) ad.is_active = Boolean(body.is_active);
+    if (body.display_order !== undefined && Number.isFinite(Number(body.display_order))) {
+      ad.display_order = Number(body.display_order);
+    }
+    ad.updated_at = new Date().toISOString();
+
+    fs.writeFileSync(ADS_FILE, JSON.stringify(ads, null, 2));
+    res.json({ success: true, ad });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update ad' });
+  }
+});
+
+app.delete('/api/admin/ads/:id', (req, res) => {
+  if (req.headers['x-admin-passcode'] !== ADMIN_PASSCODE) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  try {
+    const ads = JSON.parse(fs.readFileSync(ADS_FILE, 'utf-8'));
+    const idx = ads.findIndex((a) => a.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Ad not found' });
+
+    const [removed] = ads.splice(idx, 1);
+    fs.writeFileSync(ADS_FILE, JSON.stringify(ads, null, 2));
+
+    for (const urlField of [removed.image_url, removed.mobile_image_url]) {
+      if (urlField && urlField.startsWith('/api/ads/media/')) {
+        const safeName = path.basename(urlField);
+        const filePath = path.join(ADS_MEDIA_DIR, safeName);
+        if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+      }
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to delete ad' });
   }
 });
 

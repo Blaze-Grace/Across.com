@@ -2,6 +2,50 @@ import { SaaSTool } from '../types';
 
 export const TOOLS: SaaSTool[] = [
   {
+    id: 9,
+    slug: 'invoco',
+    name: 'InvoCo',
+    shortName: 'InvoCo',
+    category: 'Client Billing & Scope Control',
+    filterCategory: 'Finance',
+    persona: 'Agencies, Freelancers & Studios',
+    tagline: 'Smart invoicing, client change requests, and scope control in one workspace.',
+    shortDesc: 'Track payments received, unpaid & overdue invoices, manage client change requests with live approval links, and keep every project on scope.',
+    detailDesc: 'InvoCo gives agencies, freelancers, and service studios a clean, real-time workspace to manage projects, clients, invoices, and scope change requests. Freeze baseline contracts, calculate commercial impact automatically, and get instant client approvals without messy email threads.',
+    problem: 'Agencies and freelancers lose revenue to unbilled scope creep and scattered invoicing tools that lack built-in client change-request approvals.',
+    features: [
+      'Live revenue dashboard: payments received, unpaid & overdue tracking',
+      'Client Change Request workflow with instant client approval links',
+      'Automatic commercial impact & timeline shift preview',
+      'Centralized projects, clients, invoices & contract documents'
+    ],
+    competitors: ['FreshBooks', 'Harvest', 'Bonsai', 'HoneyBook', 'Zoho Invoice'],
+    pricingFutureINR: '₹499–₹999',
+    pricingFutureUSD: '$9–$19',
+    icon: '🧾',
+    logoUrl: '/invoco-logo.jpg',
+    status: 'Available',
+    liveUrl: 'https://invocco.netlify.app/',
+    screenshots: [
+      {
+        src: '/invoco-screen-1.png',
+        title: 'InvoCo Workspace Dashboard',
+        caption: 'Track payments received, unpaid & overdue invoices, active projects, and real-time client change request updates.'
+      },
+      {
+        src: '/invoco-screen-2.png',
+        title: 'Scope Control & New Change Request',
+        caption: 'Document scope changes, freeze baseline contracts, preview commercial impact, and send a direct client approval link.'
+      }
+    ],
+    color: '#4F46E5',
+    roiMetric: 'Monthly Client Invoices',
+    roiDefault: 25,
+    roiMax: 300,
+    roiRatePerHourINR: 950,
+    roiRatePerHourUSD: 14
+  },
+  {
     id: 1,
     slug: 'converse-qa',
     name: 'Across ConverseQA',

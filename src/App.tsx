@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { CurrencyProvider } from './context/CurrencyContext';
 import { WaitlistProvider } from './context/WaitlistContext';
+import { AdProvider, useAds } from './context/AdContext';
 import { Navbar } from './components/common/Navbar';
 import { Footer } from './components/common/Footer';
 import { WaitlistModal } from './components/common/WaitlistModal';
 import { DesktopOnlyAlertModal } from './components/common/DesktopOnlyAlertModal';
+import { AdSlotZone } from './components/ads/AdSlotZone';
+import { AdPlacementToolbar } from './components/ads/AdPlacementToolbar';
 import { LandingPage } from './pages/LandingPage';
 import { ToolDetailPage } from './pages/ToolDetailPage';
 import { AdminDashboard } from './pages/AdminDashboard';
@@ -84,35 +87,100 @@ export const App: React.FC = () => {
   return (
     <CurrencyProvider>
       <WaitlistProvider>
-        <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-          {currentView !== 'vip-access' && (
-            <Navbar
-              currentView={currentView}
-              onNavigateHome={navigateToHome}
-              onNavigateAdmin={navigateToAdmin}
-            />
-          )}
-
-          <div style={{ flex: 1 }}>
-            {currentView === 'vip-access' ? (
-              <VipGeneratorPage />
-            ) : currentView === 'admin' ? (
-              <AdminDashboard onBackToLanding={navigateToHome} />
-            ) : currentView === 'saas-on-demand' ? (
-              <SaasOnDemandPage />
-            ) : currentView === 'tool' && activeTool ? (
-              <ToolDetailPage tool={activeTool} />
-            ) : (
-              <LandingPage />
-            )}
-          </div>
-
-          {currentView !== 'vip-access' && <Footer />}
-          <WaitlistModal />
-          <DesktopOnlyAlertModal />
-        </div>
+        <AdProvider>
+          <AppShell
+            currentView={currentView}
+            activeTool={activeTool || null}
+            navigateToHome={navigateToHome}
+            navigateToAdmin={navigateToAdmin}
+          />
+        </AdProvider>
       </WaitlistProvider>
     </CurrencyProvider>
+  );
+};
+
+interface AppShellProps {
+  currentView: 'landing' | 'tool' | 'admin' | 'saas-on-demand' | 'vip-access';
+  activeTool: (typeof TOOLS)[number] | null;
+  navigateToHome: () => void;
+  navigateToAdmin: () => void;
+}
+
+const AppShell: React.FC<AppShellProps> = ({
+  currentView,
+  activeTool,
+  navigateToHome,
+  navigateToAdmin,
+}) => {
+  const { isPlacementMode, previewDevice } = useAds();
+  const isPublicPage = currentView === 'landing' || currentView === 'tool' || currentView === 'saas-on-demand';
+  const pageType = currentView === 'landing' ? 'landing' : currentView === 'tool' ? 'tool' : 'other';
+
+  return (
+    <div
+      style={{
+        minHeight: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        maxWidth: isPlacementMode && previewDevice === 'mobile' ? '375px' : '100%',
+        margin: isPlacementMode && previewDevice === 'mobile' ? '0 auto' : undefined,
+        boxShadow: isPlacementMode && previewDevice === 'mobile' ? '0 0 0 1px #CBD5E1, 0 24px 60px rgba(15, 23, 42, 0.2)' : undefined,
+        paddingBottom: isPlacementMode ? '90px' : undefined,
+      }}
+    >
+      {isPublicPage && (
+        <AdSlotZone slotId="above_navbar" pageType={pageType} toolSlug={activeTool?.slug} />
+      )}
+
+      {currentView !== 'vip-access' && (
+        <Navbar
+          currentView={currentView}
+          onNavigateHome={navigateToHome}
+          onNavigateAdmin={navigateToAdmin}
+        />
+      )}
+
+      {isPublicPage && (
+        <AdSlotZone slotId="top_strip" pageType={pageType} toolSlug={activeTool?.slug} />
+      )}
+
+      {isPublicPage && (
+        <>
+          <AdSlotZone slotId="left_rail" pageType={pageType} toolSlug={activeTool?.slug} />
+          <AdSlotZone slotId="right_rail" pageType={pageType} toolSlug={activeTool?.slug} />
+        </>
+      )}
+
+      <div style={{ flex: 1 }}>
+        {currentView === 'vip-access' ? (
+          <VipGeneratorPage />
+        ) : currentView === 'admin' ? (
+          <AdminDashboard onBackToLanding={navigateToHome} />
+        ) : currentView === 'saas-on-demand' ? (
+          <SaasOnDemandPage />
+        ) : currentView === 'tool' && activeTool ? (
+          <ToolDetailPage tool={activeTool} />
+        ) : (
+          <LandingPage />
+        )}
+      </div>
+
+      {isPublicPage && (
+        <AdSlotZone slotId="pre_footer" pageType={pageType} toolSlug={activeTool?.slug} lazy />
+      )}
+
+      {currentView !== 'vip-access' && <Footer />}
+      {isPublicPage && (
+        <>
+          <AdSlotZone slotId="floating_corner" pageType={pageType} toolSlug={activeTool?.slug} />
+          <AdSlotZone slotId="sticky_bottom" pageType={pageType} toolSlug={activeTool?.slug} />
+        </>
+      )}
+      <WaitlistModal />
+      <DesktopOnlyAlertModal />
+      <AdPlacementToolbar />
+    </div>
   );
 };
 export default App;

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { TOOLS } from '../data/tools';
 import { WaitlistEntry, SaasOnDemandRequest, VipCodeRecord } from '../types';
+import { AddAdTab } from '../components/admin/AddAdTab';
 
 interface AdminDashboardProps {
   onBackToLanding: () => void;
@@ -22,8 +23,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToLanding 
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
 
-  // Active Tab: 'overview' | 'saas-demand' | 'waitlist' | 'vip-codes'
-  const [activeTab, setActiveTab] = useState<'overview' | 'saas-demand' | 'waitlist' | 'vip-codes'>('overview');
+  // Active Tab: 'overview' | 'saas-demand' | 'waitlist' | 'vip-codes' | 'add-ad'
+  const [activeTab, setActiveTab] = useState<'overview' | 'saas-demand' | 'waitlist' | 'vip-codes' | 'add-ad'>(() => {
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    return tabParam === 'add-ad' ? 'add-ad' : 'overview';
+  });
 
   // Real-time Data
   const [waitlist, setWaitlist] = useState<WaitlistEntry[]>([]);
@@ -718,6 +722,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToLanding 
           >
             🎟️ VIP Access Management ({vipStats.total})
           </button>
+
+          <button
+            onClick={() => setActiveTab('add-ad')}
+            style={{
+              padding: '10px 20px',
+              borderRadius: '9999px',
+              border: 'none',
+              background: activeTab === 'add-ad' ? '#0F172A' : '#FFFFFF',
+              color: activeTab === 'add-ad' ? '#FFFFFF' : 'var(--ink)',
+              fontWeight: 800,
+              fontSize: '13px',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              boxShadow: activeTab === 'add-ad' ? '0 4px 12px rgba(15, 23, 42, 0.25)' : 'none',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            🖼️ Add Ad
+          </button>
         </div>
 
         {/* ==================================================== */}
@@ -1383,6 +1408,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBackToLanding 
             </div>
           </div>
         )}
+
+        {/* ==================================================== */}
+        {/* TAB 5: ADD AD (FIRST-PARTY HOUSE ADS) */}
+        {/* ==================================================== */}
+        {activeTab === 'add-ad' && <AddAdTab />}
       </div>
     </div>
   );

@@ -9,15 +9,17 @@ export const CatalogSection: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [viewMode, setViewMode] = useState<'cards' | 'matrix'>('cards');
 
+  const countBy = (cat: string) => TOOLS.filter(t => t.filterCategory === cat).length;
+
   const categories = [
-    { label: 'All Applications', value: 'All', count: 8 },
-    { label: 'Support QA', value: 'Support QA', count: 2 },
-    { label: 'Finance', value: 'Finance', count: 1 },
-    { label: 'Consultants', value: 'Consultants', count: 1 },
-    { label: 'Reputation', value: 'Reputation', count: 1 },
-    { label: 'Execution', value: 'Execution', count: 1 },
-    { label: 'Operations', value: 'Operations', count: 1 },
-    { label: 'CA & Tax', value: 'CA & Tax', count: 1 }
+    { label: 'All Applications', value: 'All', count: TOOLS.length },
+    { label: 'Support QA', value: 'Support QA', count: countBy('Support QA') },
+    { label: 'Finance', value: 'Finance', count: countBy('Finance') },
+    { label: 'Consultants', value: 'Consultants', count: countBy('Consultants') },
+    { label: 'Reputation', value: 'Reputation', count: countBy('Reputation') },
+    { label: 'Execution', value: 'Execution', count: countBy('Execution') },
+    { label: 'Operations', value: 'Operations', count: countBy('Operations') },
+    { label: 'CA & Tax', value: 'CA & Tax', count: countBy('CA & Tax') }
   ];
 
   const filteredTools = TOOLS.filter((tool) => {
@@ -42,7 +44,7 @@ export const CatalogSection: React.FC = () => {
           </h2>
           <p className="section-subtitle">
             Replace bloated enterprise software with fast, high-ROI workflow applications.
-            All 8 tools are currently in private development and will be 100% free on launch.
+            Start using <strong>InvoCo</strong> today for free, or join early access for upcoming tools.
           </p>
         </div>
 
@@ -58,7 +60,7 @@ export const CatalogSection: React.FC = () => {
               <Zap size={18} strokeWidth={2.2} />
             </div>
             <div>
-              <div style={{ fontWeight: 800, fontSize: '15px', color: 'var(--ink)' }}>8 SaaS Tools</div>
+              <div style={{ fontWeight: 800, fontSize: '15px', color: 'var(--ink)' }}>{TOOLS.length} SaaS Tools</div>
               <div style={{ fontSize: '11px', color: 'var(--slate-light)', fontWeight: 600 }}>Purpose-Built Suite</div>
             </div>
           </div>

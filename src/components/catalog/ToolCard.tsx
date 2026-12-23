@@ -14,10 +14,11 @@ interface ToolCardProps {
 export const ToolCard: React.FC<ToolCardProps> = ({ tool, index = 0 }) => {
   const { isINR } = useCurrency();
   const { showDesktopOnlyAlert, openWaitlist } = useWaitlist();
+  const isAvailable = tool.status === 'Available' && Boolean(tool.liveUrl);
 
   const handleClick = () => {
     trackEvent('tool_click', tool.slug);
-    if (isMobileViewer()) {
+    if (!isAvailable && isMobileViewer()) {
       showDesktopOnlyAlert(tool.slug);
       return;
     }
@@ -58,23 +59,33 @@ export const ToolCard: React.FC<ToolCardProps> = ({ tool, index = 0 }) => {
           minWidth: 0,
           width: '100%'
         }}>
-          {/* App Squircle Icon with Brand Gradient */}
+          {/* App Squircle Icon / Logo */}
           <div
             className="card-icon"
             style={{
               width: '46px',
               height: '46px',
               borderRadius: '14px',
-              background: gradient.bg,
+              background: tool.logoUrl ? '#FFFFFF' : gradient.bg,
+              border: tool.logoUrl ? '1px solid #E2E8F0' : 'none',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               fontSize: '22px',
               boxShadow: `0 8px 18px -2px ${gradient.shadow}, inset 0 1.5px 1px rgba(255, 255, 255, 0.45)`,
-              flexShrink: 0
+              flexShrink: 0,
+              overflow: 'hidden'
             }}
           >
-            {tool.icon}
+            {tool.logoUrl ? (
+              <img
+                src={tool.logoUrl}
+                alt={`${tool.name} logo`}
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
+            ) : (
+              tool.icon
+            )}
           </div>
 
           {/* Title & Metadata Column */}
@@ -110,15 +121,15 @@ export const ToolCard: React.FC<ToolCardProps> = ({ tool, index = 0 }) => {
               <span style={{
                 fontSize: '10.5px',
                 fontWeight: 700,
-                color: '#047857',
-                background: '#ECFDF5',
-                border: '1px solid #A7F3D0',
+                color: isAvailable ? '#0369A1' : '#047857',
+                background: isAvailable ? '#E0F2FE' : '#ECFDF5',
+                border: isAvailable ? '1px solid #BAE6FD' : '1px solid #A7F3D0',
                 padding: '2px 8px',
                 borderRadius: '9999px',
                 whiteSpace: 'nowrap',
                 flexShrink: 0
               }}>
-                100% Free
+                {isAvailable ? '● Available Now' : '100% Free'}
               </span>
             </div>
 
@@ -218,29 +229,55 @@ export const ToolCard: React.FC<ToolCardProps> = ({ tool, index = 0 }) => {
             </span>
           </div>
           <div style={{ fontSize: '10px', color: '#059669', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
-            <span style={{ fontSize: '6px' }}>🟢</span> 100% Free on Launch
+            <span style={{ fontSize: '6px' }}>🟢</span> {isAvailable ? 'Free Right Now' : '100% Free on Launch'}
           </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              trackEvent('tool_click', tool.slug);
-              openWaitlist(tool.slug);
-            }}
-            className="btn-lime"
-            style={{
-              padding: '8px 12px',
-              fontSize: '11.5px',
-              fontWeight: 800,
-              borderRadius: '9999px',
-              whiteSpace: 'nowrap'
-            }}
-          >
-            Free Request
-          </button>
+          {isAvailable && tool.liveUrl ? (
+            <a
+              href={tool.liveUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => {
+                e.stopPropagation();
+                trackEvent('tool_click', tool.slug);
+              }}
+              className="btn-lime"
+              style={{
+                padding: '8px 12px',
+                fontSize: '11.5px',
+                fontWeight: 800,
+                borderRadius: '9999px',
+                whiteSpace: 'nowrap',
+                textDecoration: 'none',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px'
+              }}
+            >
+              Visit {tool.shortName} ↗
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                trackEvent('tool_click', tool.slug);
+                openWaitlist(tool.slug);
+              }}
+              className="btn-lime"
+              style={{
+                padding: '8px 12px',
+                fontSize: '11.5px',
+                fontWeight: 800,
+                borderRadius: '9999px',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              Free Request
+            </button>
+          )}
 
           <button
             type="button"
@@ -256,7 +293,7 @@ export const ToolCard: React.FC<ToolCardProps> = ({ tool, index = 0 }) => {
               whiteSpace: 'nowrap'
             }}
           >
-            Explore <span className="btn-arrow" style={{ transition: 'transform 0.2s ease' }}>↗</span>
+            {isAvailable ? 'Preview' : 'Explore'} <span className="btn-arrow" style={{ transition: 'transform 0.2s ease' }}>↗</span>
           </button>
         </div>
       </div>
