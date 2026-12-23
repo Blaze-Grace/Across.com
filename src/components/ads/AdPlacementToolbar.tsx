@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Monitor, Smartphone, Check, ArrowLeft, Save, Rocket, LayoutGrid, RotateCcw } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import { Monitor, Smartphone, Check, ArrowLeft, Save, Rocket, LayoutGrid, RotateCcw, GripHorizontal, ArrowUp, ArrowDown, Minimize2, Maximize2 } from 'lucide-react';
 import { useAds } from '../../context/AdContext';
 import { AdAlignment, AdDeviceVisibility, AdSlotId, AdWidthPreset } from '../../types';
 import { AD_SLOTS } from '../../utils/adConfig';
@@ -50,6 +50,11 @@ export const AdPlacementToolbar: React.FC = () => {
 
   const [saving, setSaving] = useState(false);
   const [showLayoutMap, setShowLayoutMap] = useState(false);
+  const [dock, setDock] = useState<'bottom' | 'top'>('bottom');
+  const [minimized, setMinimized] = useState(false);
+  const [barOffset, setBarOffset] = useState({ x: 0, y: 0 });
+  const [draggingBar, setDraggingBar] = useState(false);
+  const barDragRef = useRef<{ px: number; py: number; sx: number; sy: number } | null>(null);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   if (!isPlacementMode || !placingAd) return null;
@@ -57,6 +62,35 @@ export const AdPlacementToolbar: React.FC = () => {
   const currentSlotLabel = AD_SLOTS.find((s) => s.id === placingAd.slot_id)?.label || 'Not placed yet';
   const hasCustomOffset = Boolean(placingAd.offset_x || placingAd.offset_y);
   const hasCustomSize = Boolean(placingAd.custom_width || placingAd.custom_height);
+
+  const handleBarPointerDown = (e: React.PointerEvent) => {
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setDraggingBar(true);
+    barDragRef.current = {
+      px: e.clientX,
+      py: e.clientY,
+      sx: barOffset.x,
+      sy: barOffset.y,
+    };
+  };
+
+  const handleBarPointerMove = (e: React.PointerEvent) => {
+    if (!draggingBar || !barDragRef.current) return;
+    setBarOffset({
+      x: Math.round(barDragRef.current.sx + (e.clientX - barDragRef.current.px)),
+      y: Math.round(barDragRef.current.sy + (e.clientY - barDragRef.current.py)),
+    });
+  };
+
+  const handleBarPointerUp = (e: React.PointerEvent) => {
+    if (!draggingBar) return;
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {}
+    setDraggingBar(false);
+    barDragRef.current = null;
+  };
 
   const handleSave = async (goLive: boolean) => {
     setSaving(true);
@@ -79,9 +113,9 @@ export const AdPlacementToolbar: React.FC = () => {
         position: 'fixed',
         left: '10px',
         right: '10px',
-        bottom: '10px',
+        ...(dock === 'bottom' ? { bottom: '10px' } : { top: '10px' }),
         zIndex: 110,
-        maxWidth: '1220px',
+        maxWidth: minimized ? '320px' : '1220px',
         margin: '0 auto',
         backgroundColor: 'rgba(15, 23, 42, 0.97)',
         backdropFilter: 'blur(16px)',
@@ -89,10 +123,101 @@ export const AdPlacementToolbar: React.FC = () => {
         color: '#FFFFFF',
         border: '1px solid rgba(255, 255, 255, 0.16)',
         borderRadius: '18px',
-        padding: '12px 16px',
+        padding: minimized ? '8px 12px' : '10px 16px 12px 16px',
         boxShadow: '0 24px 54px rgba(0, 0, 0, 0.45)',
+        transform: `translate(${barOffset.x}px, ${barOffset.y}px)`,
+        transition: draggingBar ? 'none' : 'transform 0.15s ease',
       }}
     >
+      {/* Top Grip / Move / Dock / Minimize Bar */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '8px',
+          marginBottom: minimized ? 0 : '8px',
+          paddingBottom: minimized ? 0 : '6px',
+          borderBottom: minimized ? 'none' : '1px solid rgba(255,255,255,0.1)',
+        }}
+      >
+        <button
+          type="button"
+          onPointerDown={handleBarPointerDown}
+          onPointerMove={handleBarPointerMove}
+          onPointerUp={handleBarPointerUp}
+          title="Drag to move this toolbar anywhere"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            background: 'rgba(255,255,255,0.08)',
+            border: '1px solid rgba(255,255,255,0.14)',
+            borderRadius: '9999px',
+            padding: '3px 10px',
+            color: '#CBD5E1',
+            fontSize: '11px',
+            fontWeight: 700,
+            cursor: draggingBar ? 'grabbing' : 'grab',
+            touchAction: 'none',
+          }}
+        >
+          <GripHorizontal size={13} />
+          <span>{draggingBar ? 'Moving Toolbar...' : 'Drag Toolbar'}</span>
+        </button>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <button
+            type="button"
+            onClick={() => {
+              setDock((d) => (d === 'bottom' ? 'top' : 'bottom'));
+              setBarOffset({ x: 0, y: 0 });
+            }}
+            title={dock === 'bottom' ? 'Move toolbar to Top' : 'Move toolbar to Bottom'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              background: 'rgba(255,255,255,0.08)',
+              border: '1px solid rgba(255,255,255,0.14)',
+              borderRadius: '8px',
+              padding: '3px 8px',
+              color: '#E2E8F0',
+              fontSize: '11px',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            {dock === 'bottom' ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
+            <span>{dock === 'bottom' ? 'Move to Top' : 'Move to Bottom'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMinimized((m) => !m)}
+            title={minimized ? 'Expand toolbar' : 'Minimize toolbar to see behind'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              background: 'rgba(255,255,255,0.08)',
+              border: '1px solid rgba(255,255,255,0.14)',
+              borderRadius: '8px',
+              padding: '3px 8px',
+              color: '#E2E8F0',
+              fontSize: '11px',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            {minimized ? <Maximize2 size={12} /> : <Minimize2 size={12} />}
+            <span>{minimized ? 'Expand' : 'Hide'}</span>
+          </button>
+        </div>
+      </div>
+
+      {!minimized && (
+        <>
       {/* Visual Layout Map Picker */}
       {showLayoutMap && (
         <div
@@ -563,6 +688,8 @@ export const AdPlacementToolbar: React.FC = () => {
           </button>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };
