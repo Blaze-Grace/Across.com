@@ -15,7 +15,7 @@ const PORT = process.env.PORT || 3001;
 const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE || 'across2026';
 
 app.use(cors());
-app.use(express.json({ limit: '4mb' }));
+app.use(express.json({ limit: '16mb' }));
 
 const DATA_DIR = path.join(__dirname, 'data');
 if (!fs.existsSync(DATA_DIR)) {
@@ -43,7 +43,7 @@ const ALLOWED_AD_MIMES = {
   'image/jpg': 'jpg',
   'image/webp': 'webp',
 };
-const MAX_AD_IMAGE_BYTES = 2 * 1024 * 1024;
+const MAX_AD_IMAGE_BYTES = 10 * 1024 * 1024;
 
 function validateAdTargetUrl(rawUrl) {
   const trimmed = String(rawUrl || '').trim();
@@ -686,7 +686,7 @@ app.post('/api/admin/ads/upload', (req, res) => {
     }
     const buffer = Buffer.from(cleanBase64, 'base64');
     if (buffer.length > MAX_AD_IMAGE_BYTES) {
-      return res.status(400).json({ error: 'Image size exceeds the 2 MB maximum limit.' });
+      return res.status(400).json({ error: 'Image size exceeds the 10 MB maximum limit.' });
     }
     const filename = `${crypto.randomUUID()}.${ext}`;
     fs.writeFileSync(path.join(ADS_MEDIA_DIR, filename), buffer);

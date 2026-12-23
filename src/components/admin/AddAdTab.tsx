@@ -58,55 +58,96 @@ export const AddAdTab: React.FC = () => {
     loadAdminAds();
   }, []);
 
-  const handleFileSelected = (file: File) => {
-    setErrorMsg('');
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      setErrorMsg('Only PNG, JPG, and WebP images are allowed.');
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      setErrorMsg('Image exceeds the 2 MB maximum file size.');
-      return;
-    }
+  const MAX_SELECT_BYTES = 10 * 1024 * 1024;
+  const TARGET_UPLOAD_BYTES = 3.6 * 1024 * 1024;
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      setPreviewUrl(dataUrl);
-      setPendingFile({
-        mimeType: file.type,
-        dataBase64: dataUrl,
-        sizeBytes: file.size,
-      });
-
-      const img = new window.Image();
-      img.onload = () => setImgDims({ w: img.naturalWidth, h: img.naturalHeight });
-      img.src = dataUrl;
-    };
-    reader.readAsDataURL(file);
+  const prepareAdImage = (file: File): Promise<{ mimeType: string; dataBase64: string; sizeBytes: number; w: number; h: number }> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Failed to read image file.'));
+      reader.onload = () => {
+        const rawUrl = String(reader.result || '');
+        const img = new window.Image();
+        img.onerror = () => reject(new Error('Invalid image file.'));
+        img.onload = () => {
+          if (file.size <= TARGET_UPLOAD_BYTES) {
+            resolve({ mimeType: file.type, dataBase64: rawUrl, sizeBytes: file.size, w: img.naturalWidth, h: img.naturalHeight });
+            return;
+          }
+          // Auto-optimize large images (3.6 MB - 10 MB) so they upload cleanly to Netlify & load fast
+          const maxDim = 1920;
+          const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+          const targetW = Math.round(img.naturalWidth * scale);
+          const targetH = Math.round(img.naturalHeight * scale);
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve({ mimeType: file.type, dataBase64: rawUrl, sizeBytes: file.size, w: img.naturalWidth, h: img.naturalHeight });
+            return;
+          }
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          const outMime = 'image/webp';
+          let dataUrl = canvas.toDataURL(outMime, 0.86);
+          let approxBytes = Math.round((dataUrl.length * 3) / 4);
+          if (approxBytes > TARGET_UPLOAD_BYTES) {
+            dataUrl = canvas.toDataURL(outMime, 0.72);
+            approxBytes = Math.round((dataUrl.length * 3) / 4);
+          }
+          resolve({ mimeType: outMime, dataBase64: dataUrl, sizeBytes: approxBytes, w: targetW, h: targetH });
+        };
+        img.src = rawUrl;
+      };
+      reader.readAsDataURL(file);
+    });
   };
 
-  const handleMobileFileSelected = (file: File) => {
+  const handleFileSelected = async (file: File) => {
     setErrorMsg('');
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
       setErrorMsg('Only PNG, JPG, and WebP images are allowed.');
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      setErrorMsg('Mobile ad image exceeds the 2 MB maximum file size.');
+    if (file.size > MAX_SELECT_BYTES) {
+      setErrorMsg('Image exceeds the 10 MB maximum file size.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      setMobilePreviewUrl(dataUrl);
-      setPendingMobileFile({
-        mimeType: file.type,
-        dataBase64: dataUrl,
-        sizeBytes: file.size,
+    try {
+      const prepared = await prepareAdImage(file);
+      setPreviewUrl(prepared.dataBase64);
+      setImgDims({ w: prepared.w, h: prepared.h });
+      setPendingFile({
+        mimeType: prepared.mimeType,
+        dataBase64: prepared.dataBase64,
+        sizeBytes: prepared.sizeBytes,
       });
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      setErrorMsg('Could not process image file.');
+    }
+  };
+
+  const handleMobileFileSelected = async (file: File) => {
+    setErrorMsg('');
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setErrorMsg('Only PNG, JPG, and WebP images are allowed.');
+      return;
+    }
+    if (file.size > MAX_SELECT_BYTES) {
+      setErrorMsg('Mobile ad image exceeds the 10 MB maximum file size.');
+      return;
+    }
+    try {
+      const prepared = await prepareAdImage(file);
+      setMobilePreviewUrl(prepared.dataBase64);
+      setPendingMobileFile({
+        mimeType: prepared.mimeType,
+        dataBase64: prepared.dataBase64,
+        sizeBytes: prepared.sizeBytes,
+      });
+    } catch {
+      setErrorMsg('Could not process mobile image file.');
+    }
   };
 
   const resetForm = () => {
@@ -377,7 +418,7 @@ export const AddAdTab: React.FC = () => {
           {/* Left: Drag & Drop Image Upload */}
           <div>
             <label style={{ fontSize: '12px', fontWeight: 700, display: 'block', marginBottom: '8px', color: 'var(--ink)' }}>
-              Ad Image (PNG, JPG, WebP • Max 2 MB) <span style={{ color: '#EF4444' }}>*</span>
+              Ad Image (PNG, JPG, WebP • Max 10 MB) <span style={{ color: '#EF4444' }}>*</span>
             </label>
 
             <div
@@ -446,7 +487,7 @@ export const AddAdTab: React.FC = () => {
                     Drag &amp; drop ad image here, or click to browse
                   </div>
                   <div style={{ fontSize: '11.5px', color: 'var(--slate-light)' }}>
-                    Supports PNG, JPG, WebP up to 2 MB
+                    Supports PNG, JPG, WebP up to 10 MB (auto-optimized for fast loading)
                   </div>
                 </div>
               )}

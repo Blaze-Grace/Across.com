@@ -16,7 +16,7 @@ const ALLOWED_AD_MIMES: Record<string, string> = {
   'image/jpg': 'jpg',
   'image/webp': 'webp',
 };
-const MAX_AD_IMAGE_BYTES = 2 * 1024 * 1024;
+const MAX_AD_IMAGE_BYTES = 4 * 1024 * 1024;
 
 interface HouseAdRecord {
   id: string;
@@ -668,7 +668,7 @@ export default async (req: Request, context: Context) => {
       }
       const binaryStr = atob(cleanBase64);
       if (binaryStr.length > MAX_AD_IMAGE_BYTES) {
-        return Response.json({ error: 'Image size exceeds the 2 MB maximum limit.' }, { status: 400 });
+        return Response.json({ error: 'Image size exceeds the 4 MB serverless upload limit.' }, { status: 400 });
       }
       const bytes = new Uint8Array(binaryStr.length);
       for (let i = 0; i < binaryStr.length; i++) {
